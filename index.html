@@ -226,6 +226,15 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .wk .r>div.e{display:none}
 .ing{grid-template-columns:1fr 1fr;gap:6px}.ing a{grid-template-columns:34px minmax(0,1fr);gap:8px;padding:8px;font-size:14px}.ing a svg{width:34px;height:34px}
 }
+.imp{padding:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}@media(max-width:760px){.imp{grid-template-columns:minmax(0,1fr)}}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}.kpis .card{padding:14px}.kpis .big{font-size:32px}@media(max-width:760px){.kpis{grid-template-columns:1fr 1fr}.kpis .big{font-size:26px}}
+.wbars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;align-items:end;height:190px}
+.wb{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%}.wb .bar{position:relative;flex:1;width:100%;max-width:34px;background:var(--sil);border-radius:8px;overflow:hidden}
+.wb .bar i{position:absolute;left:0;right:0;bottom:0;background:var(--lime);border-radius:8px 8px 0 0}.wb .bar b{position:absolute;left:0;right:0;border-top:2px dashed var(--coral)}
+.wb .v{font-size:13px;font-weight:700;min-height:18px}.wb .l{font-size:12px;color:var(--mut)}
+.prows{display:grid;gap:6px}.prows>div{display:grid;grid-template-columns:44px minmax(0,1fr) 52px;gap:8px;align-items:center}.pb{height:12px;background:var(--sil);border-radius:9px;overflow:hidden}.pb i{display:block;height:100%;background:var(--blue);border-radius:9px}
+.rh{list-style:none;margin:0;padding:0}.rh li{display:grid;grid-template-columns:minmax(0,1fr) auto 40px;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.rh li:first-child{border-top:0}
+.rs{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end;font-size:14px}@media(max-width:560px){.rh li{grid-template-columns:minmax(0,1fr) 40px}.rs{grid-column:1;justify-content:flex-start;gap:10px}.rh li>button,.rh li>span:last-child{grid-row:1;grid-column:2}}
 footer{padding:30px 0 60px;color:var(--mut);font-size:14px}
 </style>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="mbox" id="mbox"></div></div>
@@ -449,6 +458,7 @@ try{const j=localStorage.getItem('rh-v1');if(j)S.docs=JSON.parse(j)||{}}catch(e)
 const lsSave=()=>{try{localStorage.setItem('rh-v1',JSON.stringify(S.docs))}catch(e){}};
 const pend=new Set();let ft;
 function put(id,o){o._id=id;o._t=Date.now();S.docs[id]=o;lsSave();pend.add(id);clearTimeout(ft);ft=setTimeout(flush,600)}
+function delDoc(id){delete S.docs[id];lsSave();pend.delete(id);if(DB)DB.doc(COL+'/'+id).delete().catch(()=>{})}
 async function flush(){if(!DB)return;for(const id of [...pend]){pend.delete(id);try{await DB.doc(COL+'/'+id).set(S.docs[id])}catch(e){setSync(0,'Erro ao salvar na nuvem; mantido neste navegador')}}}
 function setSync(ok,t){const el=document.getElementById('sync');el.className='sync'+(ok?' ok':'');el.lastChild.textContent=t}
 const clone=o=>JSON.parse(JSON.stringify(o||{}));
@@ -627,6 +637,62 @@ for(const sl of meals(d.getDay())){const m=mealFor(k,sl);if(fromToday&&m.done)co
 for(const[key,q,,pr]of r.ing){tot[key]=(tot[key]||0)+q;if(pr)prep[pr]=(prep[pr]||0)+q}}}
 tot.creatina=5*days.length;return{tot,prep,days}}
 
+/* ================= STRAVA: IMPORTAÇÃO ================= */
+const MON={jan:0,feb:1,fev:1,mar:2,apr:3,abr:3,may:4,mai:4,jun:5,jul:6,aug:7,ago:7,sep:8,set:8,oct:9,out:9,nov:10,dec:11,dez:11};
+function hav(a,b){const R_=6371000,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R_*Math.asin(Math.sqrt(x))}
+function fromPts(pts){let dist=0,mov=0,hr=0,hn=0,up=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=hav(a.p,b.p);dist+=d;if(a.t&&b.t){const dt=(b.t-a.t)/1000;if(dt>0&&dt<=30&&d/dt>=.8)mov+=dt}if(a.e!=null&&b.e!=null&&b.e>a.e)up+=b.e-a.e}
+for(const q of pts)if(q.h){hr+=q.h;hn++}const t0=pts[0]&&pts[0].t,t1=pts.length&&pts[pts.length-1].t;return{km:dist/1000,secs:Math.round(mov||(t1&&t0?(t1-t0)/1000:0)),elapsed:t0&&t1?Math.round((t1-t0)/1000):0,hr:hn?Math.round(hr/hn):null,up:Math.round(up),start:t0?new Date(t0):null}}
+const tagN=(el,n)=>[...el.getElementsByTagName('*')].filter(x=>x.localName===n);
+function parseGPX(txt){const x=new DOMParser().parseFromString(txt,'application/xml');if(x.getElementsByTagName('parsererror').length)throw new Error('GPX inválido');
+const ty=(tagN(x,'type')[0]||{}).textContent||'';const nm=((tagN(x,'trk')[0]&&tagN(tagN(x,'trk')[0],'name')[0])||tagN(x,'name')[0]||{}).textContent||'Corrida';
+const pts=tagN(x,'trkpt').map(p=>{const t=tagN(p,'time')[0],e=tagN(p,'ele')[0],h=tagN(p,'hr')[0];return{p:[+p.getAttribute('lat'),+p.getAttribute('lon')],t:t?Date.parse(t.textContent):null,e:e?+e.textContent:null,h:h?+h.textContent:null}});
+if(pts.length<2)throw new Error('GPX sem trajeto');const r=fromPts(pts);return[{...r,name:nm.trim(),run:!ty||/run|corr/i.test(ty)}]}
+function parseTCX(txt){const x=new DOMParser().parseFromString(txt,'application/xml');const act=tagN(x,'Activity')[0];if(!act)throw new Error('TCX inválido');
+const sport=act.getAttribute('Sport')||'';let km=0,secs=0;for(const l of tagN(act,'Lap')){const d=tagN(l,'DistanceMeters')[0],t=tagN(l,'TotalTimeSeconds')[0];if(d)km+=+d.textContent/1000;if(t)secs+=+t.textContent}
+const pts=tagN(act,'Trackpoint').map(p=>{const t=tagN(p,'Time')[0],h=tagN(p,'HeartRateBpm')[0],la=tagN(p,'LatitudeDegrees')[0],lo=tagN(p,'LongitudeDegrees')[0],e=tagN(p,'AltitudeMeters')[0];return{p:la&&lo?[+la.textContent,+lo.textContent]:null,t:t?Date.parse(t.textContent):null,h:h?+(tagN(h,'Value')[0]||h).textContent:null,e:e?+e.textContent:null}});
+const g=pts.filter(q=>q.p),r=g.length>1?fromPts(g):{hr:null,up:0};const hs=pts.filter(q=>q.h);const st=Date.parse((tagN(act,'Id')[0]||{}).textContent||'')||pts.find(q=>q.t)?.t;
+return[{km:km||r.km||0,secs:Math.round(secs||r.secs||0),elapsed:Math.round(secs||r.elapsed||0),hr:hs.length?Math.round(hs.reduce((a,q)=>a+q.h,0)/hs.length):r.hr,up:r.up,start:st?new Date(st):null,name:'Corrida',run:/run/i.test(sport)}]}
+function csvRows(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.length>1)}
+function csvDate(s){let m=s.match(/([A-Za-z]{3})[a-z.]* (\d{1,2}), (\d{4}),? (\d{1,2}):(\d{2}):(\d{2})\s?(AM|PM)?/i);if(m){let h=+m[4];if(m[7]){if(/pm/i.test(m[7])&&h<12)h+=12;if(/am/i.test(m[7])&&h===12)h=0}return new Date(Date.UTC(+m[3],MON[m[1].toLowerCase()],+m[2],h,+m[5],+m[6]))}
+m=s.match(/(\d{1,2}) de ([a-zç]{3})[a-z.]* de (\d{4}),? (\d{1,2}):(\d{2}):(\d{2})/i);if(m)return new Date(Date.UTC(+m[3],MON[m[2].toLowerCase()],+m[1],+m[4],+m[5],+m[6]));
+m=s.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);if(m)return new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]));const d=new Date(s);return isNaN(d)?null:d}
+function parseCSV(txt){const rows=csvRows(txt);if(!rows.length)throw new Error('CSV vazio');const h=rows[0].map(x=>x.trim().toLowerCase());
+const ix=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}return -1};
+const iD=ix('activity date','data da atividade'),iN=ix('activity name','nome da atividade'),iT=ix('activity type','tipo de atividade'),iE=ix('elapsed time','tempo decorrido'),iDi=ix('distance','distância'),iM=ix('moving time','tempo em movimento'),iH=ix('average heart rate','frequência cardíaca média'),iU=ix('elevation gain','ganho de elevação'),iId=ix('activity id','id da atividade');
+if(iD<0||iDi<0)throw new Error('Esta planilha não parece ser o activities.csv do Strava');
+return rows.slice(1).map(r=>{let km=parseFloat((r[iDi]||'').replace(',','.'));if(km>200)km/=1000;const el=+r[iE]||0,mv=iM>=0&&+r[iM]?+r[iM]:el;
+return{km:km||0,secs:Math.round(mv),elapsed:Math.round(el),hr:iH>=0&&+r[iH]?Math.round(+r[iH]):null,up:iU>=0&&+r[iU]?Math.round(+r[iU]):0,start:csvDate(r[iD]||''),name:(r[iN]||'Corrida').trim(),run:/run|corr/i.test(r[iT]||''),sid:iId>=0?r[iId]:null}})}
+async function readFile(f){if(/\.gz$/i.test(f.name)){if(!window.DecompressionStream)throw new Error('Seu navegador não abre .gz; descompacte antes');const s=f.stream().pipeThrough(new DecompressionStream('gzip'));return{txt:await new Response(s).text(),name:f.name.replace(/\.gz$/i,'')}}return{txt:await f.text(),name:f.name}}
+async function importFiles(files){let ok=0,dup=0,skip=0,marked=0;const errs=[];
+for(const f of files){try{const{txt,name}=await readFile(f);let acts;
+if(/\.gpx$/i.test(name))acts=parseGPX(txt);else if(/\.tcx$/i.test(name))acts=parseTCX(txt);else if(/\.csv$/i.test(name))acts=parseCSV(txt);else if(/\.fit$/i.test(name))throw new Error('arquivo .fit não é suportado: use GPX ou o activities.csv');else throw new Error('formato não reconhecido');
+for(const a of acts){if(!a.run||!a.start||!(a.km>0.3)){skip++;continue}
+const id='corrida-'+a.start.toISOString().replace(/\D/g,'').slice(0,12);if(S.docs[id]){dup++;continue}
+const k=dk(a.start);put(id,{date:k,start:a.start.toISOString(),name:a.name.slice(0,80),km:Math.round(a.km*100)/100,secs:a.secs,elapsed:a.elapsed,hr:a.hr,up:a.up,src:/\.csv$/i.test(name)?'csv':'arquivo'});ok++;
+const dow=a.start.getDay();if(RUN[dow]){const dd=day(k);if(!(dd.run&&dd.run.done)){dd.run={done:true,secs:a.secs,km:Math.round(a.km*100)/100,src:'strava'};saveDay(k,dd);marked++}}}}
+catch(e){errs.push(f.name+': '+(e.message||'erro'))}}
+S.impMsg=`${ok} corrida${ok===1?'':'s'} importada${ok===1?'':'s'}`+(marked?` · ${marked} treino${marked>1?'s':''} do plano marcado${marked>1?'s':''} como feito${marked>1?'s':''}`:'')+(dup?` · ${dup} já existia${dup>1?'m':''}`:'')+(skip?` · ${skip} ignorada${skip>1?'s':''} (não é corrida)`:'')+(errs.length?' · '+errs.join(' · '):'');render()}
+function allRuns(){const L=[],seen=new Set();for(const id in S.docs)if(id.startsWith('corrida-')){const r=S.docs[id];L.push({...r,id});seen.add(r.date)}
+for(const id in S.docs)if(id.startsWith('dia-')){const d=S.docs[id],k=id.slice(4);if(d.run&&d.run.done&&d.run.src!=='strava'&&!seen.has(k)&&d.run.km)L.push({date:k,km:+d.run.km,secs:d.run.secs||0,name:'Treino do plano (cronômetro do site)',src:'site'})}
+return L.sort((a,b)=>(b.start||b.date).localeCompare(a.start||a.date))}
+const pace=r=>r.km&&r.secs?fmt(r.secs/r.km):'–';
+function historyHTML(){const L=allRuns(),mon=monday(today()),wk=[];
+for(let i=7;i>=0;i--){const a=addD(mon,-7*i),b=addD(a,7),ka=dk(a),kb=dk(b);wk.push({l:fd(a),km:L.filter(r=>r.date>=ka&&r.date<kb).reduce((s,r)=>s+r.km,0)})}
+const mx=Math.max(22,...wk.map(w=>w.km)),cur=wk[wk.length-1].km,tot=L.reduce((s,r)=>s+r.km,0);
+const longest=L.reduce((m,r)=>r.km>(m?m.km:0)?r:m,null),best=L.filter(r=>r.km>=4.5&&r.secs).reduce((m,r)=>!m||r.secs/r.km<m.secs/m.km?r:m,null);
+const tr=L.slice(0,12).reverse().filter(r=>r.secs&&r.km),pmax=Math.max(...tr.map(r=>r.secs/r.km),1),pmin=Math.min(...tr.map(r=>r.secs/r.km),0);
+return`<h2 style="margin:26px 0 12px">Histórico de corridas</h2>
+<div class="card imp"><div><h3>Importar do Strava</h3><p class="sm mut" style="margin:4px 0 10px">Arquivos GPX, TCX ou a planilha <b>activities.csv</b> (também .gz). Corridas do mesmo dia de um treino do plano marcam o treino como feito.</p>
+<label class="btn lime" for="stf">Escolher arquivos</label><input id="stf" type="file" accept=".gpx,.tcx,.csv,.gz" multiple hidden>${S.impMsg?`<p class="sm" style="margin:10px 0 0"><b>${esc(S.impMsg)}</b></p>`:''}</div>
+<details><summary><b>Como exportar do Strava</b><span class="sm mut">toque para ver</span></summary><ol class="sm" style="padding-left:20px;margin:8px 0 0"><li><b>Uma corrida (GPX):</b> no strava.com pelo navegador, abra a atividade, toque nos três pontinhos (⋯) e escolha <b>Exportar GPX</b>. No celular, use o navegador em “versão para computador”.</li><li><b>Histórico completo:</b> no strava.com, vá em Configurações → Minha conta → <b>Baixar ou excluir sua conta</b> → Solicitar arquivo. O Strava manda um e-mail com um .zip; abra e importe o arquivo <b>activities.csv</b>.</li><li>Depois do primeiro histórico, importe só o GPX de cada corrida nova. Repetidas são ignoradas.</li></ol></details></div>
+<div class="kpis"><div class="card"><div class="sm mut">Esta semana</div><div class="big">${nf(cur)}<span class="mut" style="font-size:18px"> / 20 km</span></div><div class="meter"><i style="width:${Math.min(100,cur/20*100)}%;background:var(--blue)"></i></div></div>
+<div class="card"><div class="sm mut">Maior distância</div><div class="big">${longest?nf(longest.km):'–'}<span class="mut" style="font-size:18px"> km</span></div><div class="sm mut">${longest?fd(pk(longest.date)):'sem corridas'}</div></div>
+<div class="card"><div class="sm mut">Melhor ritmo (≥ 4,5 km)</div><div class="big">${best?pace(best):'–'}<span class="mut" style="font-size:18px"> /km</span></div><div class="sm mut">${best?nf(best.km)+' km em '+fd(pk(best.date)):'–'}</div></div>
+<div class="card"><div class="sm mut">Total registrado</div><div class="big">${nf(tot,0)}<span class="mut" style="font-size:18px"> km</span></div><div class="sm mut">${L.length} corridas</div></div></div>
+<div class="grid2" style="margin-top:16px"><div class="card" style="padding:18px"><h3>Km por semana</h3><p class="sm mut" style="margin:2px 0 10px">Linha tracejada = meta de 20 km do plano</p><div class="wbars">${wk.map((w,i)=>`<div class="wb"><span class="v">${w.km?nf(w.km,0):''}</span><div class="bar"><i style="height:${w.km/mx*100}%;${i===wk.length-1?'background:var(--blue)':''}"></i><b style="bottom:${20/mx*100}%"></b></div><span class="l">${w.l}</span></div>`).join('')}</div></div>
+<div class="card" style="padding:18px"><h3>Ritmo nas últimas corridas</h3><p class="sm mut" style="margin:2px 0 10px">Barra maior = mais rápido</p>${tr.length?`<div class="prows">${tr.map(r=>{const v=r.secs/r.km,w=pmax===pmin?70:30+70*(pmax-v)/(pmax-pmin);return`<div><span class="sm">${fd(pk(r.date))}</span><div class="pb"><i style="width:${w}%"></i></div><b class="sm">${pace(r)}</b></div>`}).join('')}</div>`:'<p class="sm mut">Importe corridas para ver o gráfico.</p>'}</div></div>
+<div class="card" style="padding:6px 16px;margin-top:16px"><ul class="rh">${L.length?L.slice(0,60).map(r=>`<li><div><b>${esc(r.name||'Corrida')}</b><div class="sm mut">${DF[pk(r.date).getDay()]}, ${fd(pk(r.date))}${r.src==='site'?' · cronômetro do site':''}</div></div><div class="rs"><span><b>${nf(r.km)}</b> km</span><span>${r.secs?fmt(r.secs):'–'}</span><span>${pace(r)}/km</span>${r.hr?`<span>${r.hr} bpm</span>`:''}</div>${r.id?`<button class="x" style="width:40px;height:40px;font-size:16px" data-a="delrun" data-id="${esc(r.id)}" aria-label="Apagar corrida">×</button>`:'<span></span>'}</li>`).join(''):'<li class="mut" style="display:block;padding:14px 0">Nenhuma corrida ainda. Importe seus arquivos do Strava acima.</li>'}</ul></div>`}
+
 /* ================= TIMERS ================= */
 let T={};try{T=JSON.parse(localStorage.getItem('rh-timers')||'{}')||{}}catch(e){}
 const tSave=()=>{try{localStorage.setItem('rh-timers',JSON.stringify(T))}catch(e){}};
@@ -726,7 +792,7 @@ const zl=[['z1','Aquecimento / leve'],['z2','Z2 · conversando (RPE 4–5)'],['z
 return SEG('corrida')+`<div class="tabs">${[1,3,6].map(x=>`<button class="${x===dow?'on':''}" data-a="rday" data-d="${x}">${DN[x]} · ${runPlan(x,wDate(x)).t}<small>${RUN[x].km} km</small></button>`).join('')}</div>
 <div class="sess"><div>${timerBox('run',k,dd.run,'Corrida de '+DF[dow]+' '+fd(d),dd.run&&dd.run.done?`<div class="sm" style="color:#a3a39a;margin-top:6px">${km} km · pace ${pace}</div>`:`<div class="kmrow"><label>Distância feita (km)<input id="km" type="number" inputmode="decimal" step="0.1" min="0" value="${km}"></label></div>`)}</div></div>
 <div class="grid2"><div class="card" style="padding:18px"><h2 style="font-size:28px">${r.t} · ${r.km} km</h2><div class="sm mut">${r.when}</div>${blocks(r.b)}<p>${esc(r.d)}</p></div>
-<div class="card" style="padding:18px"><h3>Intensidade</h3><ul class="rlist" style="margin-top:10px">${zl.map(([z,l])=>`<li><i class="${z}"></i>${l}</li>`).join('')}</ul><p class="sm mut" style="margin-top:12px">RPE = esforço percebido de 1 a 10. Em Z2 você consegue conversar frases inteiras. Aumente o volume semanal no máximo ~10% por semana.</p></div></div>`};
+<div class="card" style="padding:18px"><h3>Intensidade</h3><ul class="rlist" style="margin-top:10px">${zl.map(([z,l])=>`<li><i class="${z}"></i>${l}</li>`).join('')}</ul><p class="sm mut" style="margin-top:12px">RPE = esforço percebido de 1 a 10. Em Z2 você consegue conversar frases inteiras. Aumente o volume semanal no máximo ~10% por semana.</p></div></div>`+historyHTML()};
 
 V.plano=()=>{
 const W=[[1,'Push (peito, ombro, tríceps)','Ritmo/intervalado 5 km · noite',2,'Pernas descansadas desde sábado: dia certo para intensidade'],[2,'Pull (costas, bíceps)','—',1,'Sem pernas: recuperação ativa'],[3,'Pernas · quadríceps','Regenerativo 5 km · noite',4,'Dia mais pesado: corrida obrigatoriamente leve'],[4,'Descanso','—',0,'Recupera pernas para o fim da semana'],[5,'Superiores completo','—',1,'Pernas livres antes do longão'],[6,'Posterior · à tarde','Longão 10 km · manhã',4,'Corrida primeiro; academia 8 h depois, carga moderada'],[0,'Descanso','—',0,'Descanso total']];
@@ -771,6 +837,7 @@ addEventListener('hashchange',()=>{closeM();render();scrollTo(0,0)});
 
 /* ================= AÇÕES ================= */
 function setMeal(k,sk,obj){const dd=day(k);dd.meals=dd.meals||{};dd.meals[sk]=obj;saveDay(k,dd);keepPlan(monday(pk(k)))}
+document.addEventListener('change',e=>{if(e.target.id==='stf'&&e.target.files.length){S.impMsg='Lendo arquivos…';importFiles([...e.target.files])}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;const pos=e.target.selectionStart;render();const q=document.getElementById('q');q.focus();try{q.setSelectionRange(pos,pos)}catch(_){}}});
 modal.addEventListener('click',e=>{if(e.target===modal)closeM()});
 addEventListener('keydown',e=>{if(e.key==='Escape')closeM()});
@@ -796,6 +863,7 @@ navigator.clipboard.writeText(t).then(()=>{document.getElementById('cpm').textCo
 case'cook':startRest(+ds.s,'Cozinhando '+ds.n);return;
 case'juntar':{const p=prefs();p.juntar=!juntar();put('prefs',p);for(const k in tmpPlans)delete tmpPlans[k];break}
 case'pg':S.pg=ds.g;break;
+case'delrun':if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='?';b.setAttribute('aria-label','Toque de novo para apagar');return}delDoc(ds.id);break;
 case'cat':S.cat=ds.c;break;
 case'wprev':S.wk=addD(S.wk,-7);break;case'wnext':S.wk=addD(S.wk,7);break;case'wnow':S.wk=monday(today());break;
 case'regen':put('plano-'+dk(S.wk),genPlan(S.wk,'s'+Date.now()));break;
